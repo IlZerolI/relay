@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/build/
+backend/dist/
+
+# Local data and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.sqlite
+*.sqlite3
+
+# JavaScript
+node_modules/
+frontend/dist/
+
+# Rust and Tauri build artifacts
+src-tauri/target/
+src-tauri/binaries/relay-backend.exe
+
+# Local editor and assistant configuration
+.vscode/
+.kilo/
+.kilocode/
+.DS_Store
