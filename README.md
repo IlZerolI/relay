@@ -36,6 +36,17 @@ cd backend && ../.venv/Scripts/python.exe -m pytest
 cd frontend && npm run test && npm run build
 ```
 
+## Follow-up workflows
+
+- **Test results:** record a command, its result and an output excerpt on a session. RELAY never runs the command.
+- **Handoff diff:** open a handoff and compare it line by line with an earlier handoff.
+- **Decision prompts:** commits whose subject implies a choice appear as prompts on the project Decisions tab.
+- **Roles:** the overview has a developer, reviewer and manager view. The choice is stored in the browser.
+- **Local models:** Settings lists installed Ollama models and can ask Ollama to pull another one.
+- **Device sync:** export all context as one JSON bundle and import it on another machine. Import never overwrites existing projects.
+- **Plugins:** put JSON manifests in `<data dir>/plugins` to list integrations. RELAY does not run plugin commands.
+- **Ticket links:** blockers and next actions accept a ticket URL.
+
 ## Desktop app
 
 See `docs/desktop.md` for how the Tauri shell bundles and starts the backend, and how to rebuild it.

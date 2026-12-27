@@ -20,6 +20,7 @@ from app.db import get_engine, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
 
 TABLES_IN_DELETE_ORDER = [
+    "test_runs",
     "session_notes",
     "git_snapshots",
     "timeline_events",

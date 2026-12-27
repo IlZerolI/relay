@@ -620,6 +620,27 @@ function DecisionsTab({
         </Button>
       }
     >
+      {(workspace.decision_prompts?.length ?? 0) > 0 && (
+        <div className="mb-4 rounded-md border border-warn/20 bg-warn/[0.04] p-3">
+          <div className="relay-mono text-warn">Decision prompts from recent commits</div>
+          <ul className="mt-2 space-y-2">
+            {workspace.decision_prompts!.map((prompt) => (
+              <li key={prompt.commit_hash ?? prompt.subject} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] text-ink/90">{prompt.subject}</div>
+                  <div className="text-[11px] text-faint">
+                    {prompt.commit_hash ? `${prompt.commit_hash} · ` : ""}
+                    {prompt.question}
+                  </div>
+                </div>
+                <Button size="sm" variant="secondary" onClick={onCreate}>
+                  Record
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {workspace.decisions.length === 0 ? (
         <EmptyState
           title="No decisions recorded"

@@ -17,7 +17,22 @@ from . import __version__
 from .config import get_settings
 from .db import get_engine, get_session_factory, init_db
 from .errors import register_error_handlers
-from .routers import actions, ai, backup, blockers, decisions, handoffs, overview, projects, search, sessions, timeline
+from .routers import (
+    actions,
+    ai,
+    backup,
+    blockers,
+    decisions,
+    handoffs,
+    overview,
+    plugins,
+    projects,
+    search,
+    sessions,
+    sync,
+    tests,
+    timeline,
+)
 
 logger = logging.getLogger("relay")
 
@@ -112,6 +127,9 @@ for router in (
     search.router,
     ai.router,
     backup.router,
+    tests.router,
+    plugins.router,
+    sync.router,
 ):
     app.include_router(router)
 

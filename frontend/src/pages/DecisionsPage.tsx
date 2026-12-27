@@ -98,6 +98,7 @@ export function DecisionsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search decisions…"
+            aria-label="Search decisions"
             className="h-8 w-full rounded-md border border-line bg-panel pl-8 pr-3 text-[12.5px] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
           />
         </div>

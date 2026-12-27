@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session as DbSession
 from ..db import get_db
 from ..errors import AppError, not_found
 from ..models import AIProviderConfiguration, Project
-from ..schemas import AIProviderUpdate, AIRunRequest
+from ..schemas import AIProviderUpdate, AIRunRequest, ModelPullRequest
 from ..services.ai.base import AIProviderError, PROVIDER_DEFAULTS, ProviderConfig
 from ..services.ai.ollama import OllamaProvider
 from ..services.ai.openai_compat import OpenAICompatibleProvider
@@ -78,6 +79,56 @@ async def test_ai_connection(db: DbSession = Depends(get_db)) -> dict:
         "model": config.model,
         "preview": text[:120],
     }
+
+
+@router.get("/ai/models")
+async def list_local_models(db: DbSession = Depends(get_db)) -> dict:
+    """List models installed in a local Ollama runtime. Never downloads anything."""
+    config = get_config(db)
+    base_url = (
+        config.base_url if config and config.provider == "ollama" and config.base_url
+        else "http://127.0.0.1:11434"
+    ).rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            response = await client.get(f"{base_url}/api/tags")
+            response.raise_for_status()
+            data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return {"base_url": base_url, "models": [], "available": False, "error": str(exc)}
+    models = []
+    for item in data.get("models", []):
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        models.append(
+            {
+                "name": item["name"],
+                "size": item.get("size"),
+                "modified_at": item.get("modified_at"),
+                "family": (item.get("details") or {}).get("family"),
+            }
+        )
+    return {"base_url": base_url, "models": models, "available": True, "error": None}
+
+
+@router.post("/ai/models/pull")
+async def pull_local_model(payload: ModelPullRequest, db: DbSession = Depends(get_db)) -> dict:
+    """Ask a local Ollama runtime to pull one model. Nothing is sent to a hosted API."""
+    config = get_config(db)
+    base_url = (
+        config.base_url if config and config.provider == "ollama" and config.base_url
+        else "http://127.0.0.1:11434"
+    ).rstrip("/")
+    model = payload.model.strip()
+    try:
+        async with httpx.AsyncClient(timeout=300) as client:
+            response = await client.post(
+                f"{base_url}/api/pull", json={"model": model, "stream": False}
+            )
+            response.raise_for_status()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise AppError(502, "model_pull_failed", f"Could not pull {model}: {exc}")
+    return {"ok": True, "model": model, "message": f"Model {model} is ready."}
 
 
 @router.post("/ai/preview")

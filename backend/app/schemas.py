@@ -248,6 +248,28 @@ class AIRunRequest(BaseModel):
     instruction: str = Field(default="", max_length=2000)
 
 
+class TestRunCreate(BaseModel):
+    project_id: str = Field(min_length=1, max_length=32)
+    session_id: str | None = Field(default=None, max_length=32)
+    command: str = Field(min_length=1, max_length=500)
+    status: Literal["passed", "failed", "skipped"] = "passed"
+    summary: str = Field(default="", max_length=2000)
+    output_excerpt: str = Field(default="", max_length=10000)
+    duration_seconds: float | None = Field(default=None, ge=0, le=86400)
+
+    @field_validator("command")
+    @classmethod
+    def strip_command(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+
+class ModelPullRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=160)
+
+
 class SearchParams(BaseModel):
     q: str = Field(min_length=1, max_length=200)
     limit: int = Field(default=40, ge=1, le=200)

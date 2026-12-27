@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { api } from "../lib/api";
-// cn unused
 import { relativeTime } from "../lib/format";
 import { EmptyState, ErrorState, Spinner } from "../components/ui";
 
@@ -58,6 +57,7 @@ export function SearchPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search everything…"
+          aria-label="Search all context"
           className="h-10 w-full rounded-md border border-line bg-panel pl-9 pr-3 text-[13px] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
         />
       </div>

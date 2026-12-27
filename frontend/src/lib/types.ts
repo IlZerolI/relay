@@ -228,10 +228,46 @@ export interface Overview {
   ai: { configured: boolean };
 }
 
+export interface DecisionPrompt {
+  commit_hash: string | null;
+  subject: string;
+  suggested_title: string;
+  question: string;
+}
+
+export interface TestRun {
+  id: string;
+  project_id: string;
+  project_name: string | null;
+  session_id: string | null;
+  command: string;
+  status: "passed" | "failed" | "skipped";
+  summary: string;
+  output_excerpt: string;
+  duration_seconds: number | null;
+  created_at: string;
+}
+
+export interface PluginManifest {
+  name: string;
+  version: string;
+  description: string;
+  commands: string[];
+  file: string;
+}
+
+export interface LocalModel {
+  name: string;
+  size: number | null;
+  modified_at: string | null;
+  family: string | null;
+}
+
 export interface Workspace {
   project: Project;
   git: GitSnapshotData;
   repository_changed_since_last_session?: boolean;
+  decision_prompts?: DecisionPrompt[];
   sessions: Session[];
   latest_session: Session | null;
   decisions: Decision[];

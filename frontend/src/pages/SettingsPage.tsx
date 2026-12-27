@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Cpu, Database, Shield, Sparkles } from "lucide-react";
+import { Cpu, Database, Download, Puzzle, Shield, Sparkles, Upload } from "lucide-react";
 import { api, download } from "../lib/api";
 import { cn } from "../lib/cn";
 import { formatDateTime } from "../lib/format";
@@ -12,6 +12,8 @@ export function SettingsPage() {
   const { toast } = useToast();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const aiQuery = useQuery({ queryKey: ["ai-settings"], queryFn: api.ai.settings });
+  const modelsQuery = useQuery({ queryKey: ["ai-models"], queryFn: api.ai.models });
+  const pluginsQuery = useQuery({ queryKey: ["plugins"], queryFn: api.plugins });
 
   const [provider, setProvider] = useState<"openai_compatible" | "ollama">("openai_compatible");
   const [baseUrl, setBaseUrl] = useState("");
@@ -20,7 +22,9 @@ export function SettingsPage() {
   const [clearKey, setClearKey] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [pullModel, setPullModel] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const syncInputRef = useRef<HTMLInputElement>(null);
   const restoreMutation = useMutation({
     mutationFn: (file: File) => api.backup.restore(file),
     onSuccess: (result) => toast(result.message, "success"),
@@ -34,6 +38,25 @@ export function SettingsPage() {
     setEnabled(aiQuery.data.ai.enabled);
     setInitialized(true);
   }
+
+  const pullMutation = useMutation({
+    mutationFn: () => api.ai.pull(pullModel.trim()),
+    onSuccess: (result) => {
+      setPullModel("");
+      modelsQuery.refetch();
+      toast(result.message, "success");
+    },
+    onError: (error: Error) => toast(error.message, "error"),
+  });
+
+  const syncImportMutation = useMutation({
+    mutationFn: (bundle: unknown) => api.sync.import(bundle),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries();
+      toast(`Imported ${result.imported.projects} projects and ${result.imported.records} records.`, "success");
+    },
+    onError: (error: Error) => toast(error.message, "error"),
+  });
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -174,6 +197,69 @@ export function SettingsPage() {
             </div>
           </div>
         </Panel>
+        <Panel title="Local models" subtitle="Ollama models on this machine">
+          <div className="space-y-3">
+            {modelsQuery.isLoading ? (
+              <p className="text-[12px] text-faint">Looking for Ollama…</p>
+            ) : modelsQuery.data?.available ? (
+              modelsQuery.data.models.length ? (
+                <ul className="space-y-2">
+                  {modelsQuery.data.models.map((item) => (
+                    <li
+                      key={item.name}
+                      className="flex items-center justify-between gap-2 rounded-md border border-line-soft bg-raised/40 px-2.5 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-mono text-[11.5px] text-ink">{item.name}</div>
+                        <div className="text-[10.5px] text-faint">
+                          {item.family ?? "unknown family"}
+                          {item.size ? ` · ${(item.size / 1_000_000_000).toFixed(1)} GB` : ""}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setProvider("ollama");
+                          setModel(item.name);
+                          toast(`${item.name} selected. Save AI settings to use it.`, "success");
+                        }}
+                      >
+                        Use
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[12px] text-faint">No models installed yet.</p>
+              )
+            ) : (
+              <p className="text-[12px] text-faint">
+                Ollama is not reachable at {modelsQuery.data?.base_url ?? "127.0.0.1:11434"}. Start Ollama to manage local models.
+              </p>
+            )}
+            <div className="flex items-end gap-2">
+              <Input
+                label="Pull model"
+                value={pullModel}
+                onChange={(event) => setPullModel(event.target.value)}
+                placeholder="llama3.2"
+                wrapClassName="flex-1"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={pullMutation.isPending}
+                onClick={() => pullModel.trim() && pullMutation.mutate()}
+              >
+                Pull
+              </Button>
+            </div>
+            <p className="text-[10.5px] text-faint">
+              Pull uses the local Ollama runtime. RELAY does not download models itself.
+            </p>
+          </div>
+        </Panel>
       </div>
 
       <Panel title="Backup & restore" subtitle="Portable local data">
@@ -203,6 +289,88 @@ export function SettingsPage() {
               }}
             />
           </div>
+        </div>
+      </Panel>
+
+      <Panel title="Device sync" subtitle="Move context between machines as a file">
+        <div className="space-y-3 text-[12.5px] text-muted">
+          <p>
+            RELAY stays on loopback. Export a JSON bundle here and import it on another machine. Import adds
+            projects that are not present and never overwrites existing data.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Download size={13} />}
+              onClick={() => download(api.sync.exportUrl(), "relay-sync.json")}
+            >
+              Export sync bundle
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Upload size={13} />}
+              loading={syncImportMutation.isPending}
+              onClick={() => syncInputRef.current?.click()}
+            >
+              Import sync bundle
+            </Button>
+            <input
+              ref={syncInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                try {
+                  syncImportMutation.mutate(JSON.parse(await file.text()));
+                } catch {
+                  toast("That file is not valid JSON.", "error");
+                }
+              }}
+            />
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title="Plugins" subtitle="Manifest discovery. Commands are never run automatically.">
+        <div className="space-y-3 text-[12.5px] text-muted">
+          {pluginsQuery.data?.plugins.length ? (
+            <ul className="space-y-2">
+              {pluginsQuery.data.plugins.map((plugin) => (
+                <li key={plugin.file} className="rounded-md border border-line-soft bg-raised/40 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <Puzzle size={13} className="text-accent" />
+                    <span className="font-mono text-[11.5px] text-ink">{plugin.name}</span>
+                    <span className="text-[10.5px] text-faint">v{plugin.version}</span>
+                  </div>
+                  {plugin.description && <p className="mt-1 text-[11.5px] text-faint">{plugin.description}</p>}
+                  {plugin.commands.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {plugin.commands.map((command) => (
+                        <span key={command} className="rounded border border-line bg-overlay px-1.5 py-0.5 font-mono text-[9.5px] text-faint">
+                          {command}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              No plugin manifests found. Put JSON manifests in{" "}
+              <span className="font-mono text-[11px] text-ink/80">{pluginsQuery.data?.directory ?? "<data dir>/plugins"}</span>.
+            </p>
+          )}
+          {pluginsQuery.data?.errors.map((error) => (
+            <p key={error.file} className="text-[11px] text-danger">
+              {error.file}: {error.error}
+            </p>
+          ))}
         </div>
       </Panel>
 

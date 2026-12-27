@@ -4,8 +4,40 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Copy, Download, Save, Trash2 } from "lucide-react";
 import { api, download } from "../lib/api";
 import { formatDateTime } from "../lib/format";
-import { Button, ErrorState, Input, Panel, Spinner } from "../components/ui";
+import { Button, ErrorState, Input, Panel, Select, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
+
+type DiffLine = { kind: "same" | "added" | "removed"; text: string };
+
+function lineDiff(before: string, after: string): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  const rows = Math.min(a.length, 600) + 1;
+  const cols = Math.min(b.length, 600) + 1;
+  const table: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(0));
+  for (let i = 1; i < rows; i += 1) {
+    for (let j = 1; j < cols; j += 1) {
+      table[i][j] = a[i - 1] === b[j - 1] ? table[i - 1][j - 1] + 1 : Math.max(table[i - 1][j], table[i][j - 1]);
+    }
+  }
+  const result: DiffLine[] = [];
+  let i = rows - 1;
+  let j = cols - 1;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1] === b[j - 1]) {
+      result.push({ kind: "same", text: a[i - 1] });
+      i -= 1;
+      j -= 1;
+    } else if (j > 0 && (i === 0 || table[i][j - 1] >= table[i - 1][j])) {
+      result.push({ kind: "added", text: b[j - 1] });
+      j -= 1;
+    } else {
+      result.push({ kind: "removed", text: a[i - 1] });
+      i -= 1;
+    }
+  }
+  return result.reverse();
+}
 
 export function HandoffPage() {
   const { handoffId } = useParams<{ handoffId: string }>();
@@ -16,6 +48,7 @@ export function HandoffPage() {
   const [content, setContent] = useState("");
   const [initialized, setInitialized] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [compareId, setCompareId] = useState("");
 
   const handoffQuery = useQuery({
     queryKey: ["handoff", handoffId],
@@ -24,6 +57,18 @@ export function HandoffPage() {
   });
 
   const handoff = handoffQuery.data;
+  const historyQuery = useQuery({
+    queryKey: ["handoffs", handoff?.project_id],
+    queryFn: () => api.handoffs.list({ project_id: handoff!.project_id }),
+    enabled: !!handoff?.project_id,
+  });
+  const otherHandoffs = (historyQuery.data?.handoffs ?? []).filter((item) => item.id !== handoffId);
+  const effectiveCompareId = compareId || otherHandoffs[0]?.id || "";
+  const compareQuery = useQuery({
+    queryKey: ["handoff-compare", effectiveCompareId],
+    queryFn: () => api.handoffs.get(effectiveCompareId),
+    enabled: !!effectiveCompareId,
+  });
 
   if (handoff && !initialized) {
     setTitle(handoff.title);
@@ -193,6 +238,48 @@ export function HandoffPage() {
               </ul>
             </Panel>
           ) : null}
+
+          {otherHandoffs.length > 0 && (
+            <Panel title="Compare versions" subtitle="Line diff against an earlier handoff">
+              <div className="space-y-3">
+                <Select
+                  value={effectiveCompareId}
+                  onChange={(event) => setCompareId(event.target.value)}
+                  options={otherHandoffs.map((item) => ({
+                    value: item.id,
+                    label: `${formatDateTime(item.created_at)} · ${item.title}`,
+                  }))}
+                />
+                {compareQuery.data ? (
+                  <>
+                    <div className="flex items-center gap-3 font-mono text-[10.5px]">
+                      <span className="text-ok">+{lineDiff(compareQuery.data.content_markdown, content).filter((line) => line.kind === "added").length} added</span>
+                      <span className="text-danger">-{lineDiff(compareQuery.data.content_markdown, content).filter((line) => line.kind === "removed").length} removed</span>
+                    </div>
+                    <pre className="max-h-[45vh] overflow-auto rounded-md border border-line-soft bg-base/60 p-2 font-mono text-[11px] leading-relaxed">
+                      {lineDiff(compareQuery.data.content_markdown, content).map((line, index) => (
+                        <div
+                          key={index}
+                          className={
+                            line.kind === "added"
+                              ? "bg-ok/8 text-ok"
+                              : line.kind === "removed"
+                                ? "bg-danger/8 text-danger"
+                                : "text-faint"
+                          }
+                        >
+                          {line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "  "}
+                          {line.text}
+                        </div>
+                      ))}
+                    </pre>
+                  </>
+                ) : (
+                  <p className="text-[11.5px] text-faint">Select a handoff to compare.</p>
+                )}
+              </div>
+            </Panel>
+          )}
 
           {handoff.session && (
             <Panel title="Source session" subtitle={handoff.session.status}>

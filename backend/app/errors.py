@@ -56,7 +56,12 @@ def register_error_handlers(app: FastAPI) -> None:
                 "error": {
                     "code": "validation_error",
                     "message": "Request validation failed",
-                    "details": {"errors": exc.errors()},
+                    "details": {
+                        "errors": [
+                            {key: value for key, value in error.items() if key != "ctx"}
+                            for error in exc.errors()
+                        ]
+                    },
                 }
             },
         )

@@ -92,6 +92,7 @@ export function ProjectsPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Filter by name, description or path…"
+            aria-label="Filter projects"
             className="h-8 w-full rounded-md border border-line bg-panel pl-8 pr-3 text-[12.5px] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
           />
         </div>

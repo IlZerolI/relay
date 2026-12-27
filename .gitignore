@@ -32,6 +32,4 @@ src-tauri/binaries/relay-backend.exe
 
 # Local editor and assistant configuration
 .vscode/
-.kilo/
-.kilocode/
 .DS_Store

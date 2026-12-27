@@ -5,7 +5,7 @@ import { FolderPlus, GitBranch, PlayCircle, Plus } from "lucide-react";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { relativeTime } from "../lib/format";
-import { Button, EmptyState, ErrorState, Input, Panel, Spinner, StatCard } from "../components/ui";
+import { Button, EmptyState, ErrorState, Input, Panel, Select, Spinner, StatCard } from "../components/ui";
 import {
   SESSION_STATUS_STYLES,
   SEVERITY_STYLES,
@@ -30,6 +30,11 @@ function SourceBadge({ source }: { source: string }) {
 export function OverviewPage() {
   const navigate = useNavigate();
   const overviewQuery = useQuery({ queryKey: ["overview"], queryFn: api.overview });
+  const [projectFilter, setProjectFilter] = useState("");
+  const [role, setRole] = useState<"developer" | "reviewer" | "manager">(() => {
+    const stored = localStorage.getItem("relay-role");
+    return stored === "reviewer" || stored === "manager" ? stored : "developer";
+  });
 
   if (overviewQuery.isLoading) return <Spinner label="Loading overview" />;
   if (overviewQuery.isError || !overviewQuery.data) {
@@ -42,7 +47,6 @@ export function OverviewPage() {
   }
 
   const overview = overviewQuery.data;
-  const [projectFilter, setProjectFilter] = useState("");
   const filteredRecentProjects = overview.recent_projects.filter((project) =>
     project.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
   );
@@ -59,7 +63,23 @@ export function OverviewPage() {
             Continuity across every project you are juggling.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-[160px]">
+            <Select
+              label="View as"
+              value={role}
+              onChange={(event) => {
+                const next = event.target.value as "developer" | "reviewer" | "manager";
+                setRole(next);
+                localStorage.setItem("relay-role", next);
+              }}
+              options={[
+                { value: "developer", label: "Developer" },
+                { value: "reviewer", label: "Reviewer" },
+                { value: "manager", label: "Manager" },
+              ]}
+            />
+          </div>
           <Button variant="secondary" size="sm" onClick={() => navigate("/search")}>
             Search context
           </Button>
@@ -173,6 +193,7 @@ export function OverviewPage() {
                   value={projectFilter}
                   onChange={(event) => setProjectFilter(event.target.value)}
                   placeholder="Filter recent projects…"
+                  aria-label="Filter recent projects"
                 />
               </div>
               <div className="grid gap-2.5 md:grid-cols-2">
@@ -216,6 +237,7 @@ export function OverviewPage() {
           </div>
 
           <div className="space-y-4">
+            {role !== "manager" && (
             <Panel
               title="Open blockers"
               subtitle={hasOpenBlockers ? `${overview.counts.open_blockers} unresolved` : "Nothing blocking"}
@@ -244,6 +266,9 @@ export function OverviewPage() {
               )}
             </Panel>
 
+            )}
+
+            {role === "developer" && (
             <Panel
               title="Pending next actions"
               subtitle={hasPendingActions ? `${overview.counts.pending_actions} to do` : "Nothing queued"}
@@ -268,6 +293,8 @@ export function OverviewPage() {
                 </ul>
               )}
             </Panel>
+
+            )}
 
             <Panel title="Recent activity" subtitle="Across all projects">
               {overview.activity.length === 0 ? (

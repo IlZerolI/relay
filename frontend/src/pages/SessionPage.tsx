@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, CheckCircle2, PauseCircle, PlayCircle, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, FlaskConical, PauseCircle, PlayCircle, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { formatDateTime, parseLines, relativeTime } from "../lib/format";
@@ -23,6 +23,7 @@ import type { TabItem } from "../components/ui";
 
 const TABS: TabItem[] = [
   { id: "overview", label: "Overview" },
+  { id: "tests", label: "Test results" },
   { id: "notes", label: "Notes" },
   { id: "context", label: "Context" },
   { id: "handoff", label: "Handoff" },
@@ -45,10 +46,21 @@ export function SessionPage() {
   const [editingNoteContent, setEditingNoteContent] = useState("");
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [testCommand, setTestCommand] = useState("");
+  const [testStatus, setTestStatus] = useState<"passed" | "failed" | "skipped">("passed");
+  const [testSummary, setTestSummary] = useState("");
+  const [testOutput, setTestOutput] = useState("");
+  const [testDuration, setTestDuration] = useState("");
 
   const sessionQuery = useQuery({
     queryKey: ["session", sessionId],
     queryFn: () => api.sessions.get(sessionId!),
+    enabled: !!sessionId,
+  });
+
+  const testRunsQuery = useQuery({
+    queryKey: ["test-runs", sessionId],
+    queryFn: () => api.testRuns.list({ session_id: sessionId }),
     enabled: !!sessionId,
   });
 
@@ -127,6 +139,37 @@ export function SessionPage() {
       setEditingNoteId(null);
       invalidate();
       toast("Note updated.", "success");
+    },
+    onError: (error: Error) => toast(error.message, "error"),
+  });
+
+  const addTestRunMutation = useMutation({
+    mutationFn: () =>
+      api.testRuns.create({
+        project_id: sessionQuery.data!.project_id,
+        session_id: sessionId,
+        command: testCommand.trim(),
+        status: testStatus,
+        summary: testSummary.trim(),
+        output_excerpt: testOutput.trim(),
+        duration_seconds: testDuration.trim() ? Number(testDuration) : undefined,
+      }),
+    onSuccess: () => {
+      setTestCommand("");
+      setTestSummary("");
+      setTestOutput("");
+      setTestDuration("");
+      queryClient.invalidateQueries({ queryKey: ["test-runs", sessionId] });
+      toast("Test result recorded.", "success");
+    },
+    onError: (error: Error) => toast(error.message, "error"),
+  });
+
+  const removeTestRunMutation = useMutation({
+    mutationFn: (id: string) => api.testRuns.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["test-runs", sessionId] });
+      toast("Test result removed.", "success");
     },
     onError: (error: Error) => toast(error.message, "error"),
   });
@@ -391,6 +434,128 @@ export function SessionPage() {
             </Panel>
           </div>
         </div>
+      )}
+
+      {tab === "tests" && (
+        <Panel
+          title="Test results"
+          subtitle="Recorded by you. RELAY never runs commands."
+          actions={<FlaskConical size={14} className="text-faint" />}
+        >
+          <div className="space-y-4">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!testCommand.trim()) return;
+                addTestRunMutation.mutate();
+              }}
+              className="space-y-3"
+            >
+              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_150px_130px]">
+                <Input
+                  label="Command"
+                  value={testCommand}
+                  onChange={(e) => setTestCommand(e.target.value)}
+                  placeholder="npm test"
+                  required
+                />
+                <Select
+                  label="Result"
+                  value={testStatus}
+                  onChange={(e) => setTestStatus(e.target.value as "passed" | "failed" | "skipped")}
+                  options={[
+                    { value: "passed", label: "Passed" },
+                    { value: "failed", label: "Failed" },
+                    { value: "skipped", label: "Skipped" },
+                  ]}
+                />
+                <Input
+                  label="Seconds"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={testDuration}
+                  onChange={(e) => setTestDuration(e.target.value)}
+                  placeholder="12.4"
+                />
+              </div>
+              <Input
+                label="Summary"
+                value={testSummary}
+                onChange={(e) => setTestSummary(e.target.value)}
+                placeholder="38 passed, 0 failed"
+              />
+              <Textarea
+                label="Output excerpt (optional)"
+                value={testOutput}
+                onChange={(e) => setTestOutput(e.target.value)}
+                rows={3}
+                hint="Only the part you paste is stored."
+              />
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" loading={addTestRunMutation.isPending}>
+                  Record result
+                </Button>
+              </div>
+            </form>
+
+            {testRunsQuery.data?.test_runs.length ? (
+              <ul className="space-y-2">
+                {testRunsQuery.data.test_runs.map((run) => (
+                  <li key={run.id} className="rounded-md border border-line-soft bg-raised/40 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 font-mono text-[9.5px] uppercase",
+                              run.status === "passed"
+                                ? "border-ok/25 bg-ok/8 text-ok"
+                                : run.status === "failed"
+                                  ? "border-danger/25 bg-danger/8 text-danger"
+                                  : "border-line bg-overlay text-faint",
+                            )}
+                          >
+                            {run.status}
+                          </span>
+                          <span className="font-mono text-[12px] text-ink">{run.command}</span>
+                        </div>
+                        {run.summary && (
+                          <p className="mt-1.5 text-[12.5px] text-muted">{run.summary}</p>
+                        )}
+                        {run.output_excerpt && (
+                          <pre className="mt-2 max-h-40 overflow-auto rounded border border-line-soft bg-base/60 p-2 font-mono text-[10.5px] text-faint">
+                            {run.output_excerpt}
+                          </pre>
+                        )}
+                        <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-faint">
+                          <span>{formatDateTime(run.created_at)}</span>
+                          {run.duration_seconds != null && <span>· {run.duration_seconds}s</span>}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<Trash2 size={13} />}
+                        onClick={() => {
+                          if (window.confirm("Remove this test result?")) {
+                            removeTestRunMutation.mutate(run.id);
+                          }
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                compact
+                title="No test results recorded"
+                description="Add the command and the result you saw, so the next session knows what is verified."
+              />
+            )}
+          </div>
+        </Panel>
       )}
 
       {tab === "notes" && (

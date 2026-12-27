@@ -252,6 +252,7 @@ def project_workspace(project_id: str, db: DbSession = Depends(get_db)) -> dict:
         "project": project_dict(db, project),
         "git": git,
         "repository_changed_since_last_session": repository_changed,
+        "decision_prompts": decision_prompts(git),
         "sessions": [session_dict(s, project_name=project.name) for s in sessions],
         "latest_session": session_dict(latest, project_name=project.name, snapshot=snapshot) if latest else None,
         "decisions": [decision_dict(d, project.name) for d in decisions],
@@ -377,6 +378,38 @@ def project_activity(
     items.extend(git_commit_events(db, [project], limit_per_project=10))
     items.sort(key=lambda item: item["occurred_at"] or "", reverse=True)
     return {"events": items[:limit]}
+
+
+DECISION_KEYWORDS = (
+    "decide",
+    "decided",
+    "decision",
+    "choose",
+    "chose",
+    "adopt",
+    "migrate",
+    "switch to",
+    "replace",
+    "refactor",
+)
+
+
+def decision_prompts(git: dict) -> list[dict]:
+    """Suggest recording a decision for commits that imply a choice."""
+    prompts: list[dict] = []
+    for commit in git.get("commits", [])[:15]:
+        subject = str(commit.get("subject", ""))
+        if not subject or not any(word in subject.lower() for word in DECISION_KEYWORDS):
+            continue
+        prompts.append(
+            {
+                "commit_hash": commit.get("short_hash") or commit.get("hash"),
+                "subject": subject,
+                "suggested_title": subject[:240],
+                "question": "What problem did this change solve, and what did you reject?",
+            }
+        )
+    return prompts[:5]
 
 
 def _slug(value: str) -> str:

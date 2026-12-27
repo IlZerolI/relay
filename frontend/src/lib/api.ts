@@ -7,6 +7,8 @@ import type {
   Blocker,
   Decision,
   Handoff,
+  LocalModel,
+  PluginManifest,
   HandoffSummary,
   Overview,
   Project,
@@ -14,6 +16,7 @@ import type {
   Session,
   SessionDetail,
   SessionNote,
+  TestRun,
   TimelineEvent,
   Workspace,
 } from "./types";
@@ -223,6 +226,31 @@ export const api = {
     return request<SearchResponse>(`/api/search?${query.toString()}`);
   },
 
+  testRuns: {
+    list: (params: { project_id?: string; session_id?: string } = {}) => {
+      const query = new URLSearchParams();
+      Object.entries(params).forEach(([key, value]) => value && query.set(key, value));
+      return request<{ test_runs: TestRun[] }>(`/api/test-runs?${query.toString()}`);
+    },
+    create: (body: Record<string, unknown>) =>
+      request<TestRun>("/api/test-runs", { method: "POST", body: json(body) }),
+    remove: (id: string) => request<void>(`/api/test-runs/${id}`, { method: "DELETE" }),
+  },
+
+  plugins: () =>
+    request<{ directory: string; plugins: PluginManifest[]; errors: { file: string; error: string }[] }>(
+      "/api/plugins",
+    ),
+
+  sync: {
+    exportUrl: () => "/api/sync/export",
+    import: (bundle: unknown) =>
+      request<{ ok: boolean; imported: Record<string, number> }>("/api/sync/import", {
+        method: "POST",
+        body: json(bundle),
+      }),
+  },
+
   backup: {
     downloadUrl: () => "/api/backup",
     restore: (file: File) => {
@@ -239,6 +267,15 @@ export const api = {
     settings: () => request<{ ai: AISettings }>("/api/settings/ai"),
     saveSettings: (body: Record<string, unknown>) =>
       request<{ ai: AISettings }>("/api/settings/ai", { method: "PUT", body: json(body) }),
+    models: () =>
+      request<{ base_url: string; models: LocalModel[]; available: boolean; error: string | null }>(
+        "/api/ai/models",
+      ),
+    pull: (model: string) =>
+      request<{ ok: boolean; model: string; message: string }>("/api/ai/models/pull", {
+        method: "POST",
+        body: json({ model }),
+      }),
     test: () =>
       request<{ ok: boolean; provider: string; model: string; preview?: string; error?: string }>(
         "/api/settings/ai/test",

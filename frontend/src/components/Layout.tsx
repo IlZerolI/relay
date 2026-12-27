@@ -168,7 +168,7 @@ export function Layout() {
             <span className="font-mono uppercase tracking-[0.12em]">Local · SQLite</span>
           </div>
           <p className="mt-1.5 text-[10.5px] leading-relaxed text-faint/70">
-            {overview.data?.ai.configured ? "AI assistant enabled" : "Works without AI"} · v1.0
+            {overview.data?.ai.configured ? "AI assistant enabled" : "Works without AI"} · v1.0.0
           </p>
         </div>
       </aside>

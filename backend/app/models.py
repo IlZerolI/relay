@@ -258,6 +258,26 @@ class Handoff(Base):
     __table_args__ = (Index("ix_handoffs_project", "project_id", "created_at"),)
 
 
+class TestRun(Base):
+    __tablename__ = "test_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    command: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="passed")
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    output_excerpt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (Index("ix_test_runs_project_created", "project_id", "created_at"),)
+
+
 class AIProviderConfiguration(Base):
     __tablename__ = "ai_provider_configs"
 
